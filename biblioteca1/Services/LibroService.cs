@@ -1,110 +1,143 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using biblioteca1.Data;
 using biblioteca1.models;
-
+using biblioteca1.Repositories;
 namespace biblioteca1.services
 {
     public class LibroService
     {
-        private readonly List<Libro> libros = new List<Libro>();
+        
+        private readonly ILibroRepository _libroRepository;
+        private readonly Database? _database;
+
+        public LibroService(ILibroRepository libroRepository, Database? database = null)
+        {
+            _libroRepository = libroRepository ?? throw new ArgumentNullException(nameof(libroRepository));
+            _database = database;
+        }
 
         // --- Operaciones básicas ---
-        public void AgregarLibro(Libro libro)
+        public long AgregarLibro(Libro libro)
         {
             if (libro == null) throw new ArgumentNullException(nameof(libro));
-            libros.Add(libro);
+            if (string.IsNullOrWhiteSpace(libro.LibroTitulo))
+                throw new ArgumentException("El título del libro es obligatorio.", nameof(libro));
+            if (libro.LibroAño <= 0)
+                throw new ArgumentException("El año del libro debe ser mayor que 0.", nameof(libro));
+
+            long idGenerado = _libroRepository.Crear(libro);
+            libro.LibroId = (int)idGenerado;
+            return idGenerado;
         }
 
         public bool EliminarLibro(int libroId)
         {
-            Libro? libro = libros.FirstOrDefault(l => l.LibroId == libroId);
-            if (libro == null) return false;
-            return libros.Remove(libro);
+            return _libroRepository.Eliminar(libroId);
         }
 
-        // Lógica simulada: marcar como no disponible si no se desea borrar físicamente
         public bool MarcarNoDisponible(int libroId)
         {
-            Libro? libro = libros.FirstOrDefault(l => l.LibroId == libroId);
+            Libro? libro = _libroRepository.ObtenerPorId(libroId);
             if (libro == null) return false;
+
             libro.LibroDisponible = false;
-            return true;
+            return _libroRepository.Actualizar(libro);
         }
 
         public List<Libro> ObtenerTodos()
         {
-            return new List<Libro>(libros);
+            return _libroRepository.ObtenerTodos().ToList();
         }
 
         // --- Búsquedas ---
         public Libro? BuscarPorId(int libroId)
         {
-            return libros.FirstOrDefault(l => l.LibroId == libroId);
+            return _libroRepository.ObtenerPorId(libroId);
         }
 
-        // Cubre "ISBN" buscando por ID numérico o coincidencia exacta/parcial si se pasa texto
         public List<Libro> BuscarPorIsbn(string isbnOCodigo)
         {
             if (string.IsNullOrWhiteSpace(isbnOCodigo)) return new List<Libro>();
             string criterio = isbnOCodigo.Trim();
 
+            var todos = _libroRepository.ObtenerTodos();
+
+            var porIsbn = todos
+                .Where(l => !string.IsNullOrWhiteSpace(l.Isbn) &&
+                            l.Isbn.Contains(criterio, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (porIsbn.Count > 0) return porIsbn;
+
             if (int.TryParse(criterio, out int idBuscado))
             {
-                return libros.Where(l => l.LibroId == idBuscado).ToList();
+                return todos.Where(l => l.LibroId == idBuscado).ToList();
             }
 
-            return libros
-                .Where(l => l.LibroId.ToString().Equals(criterio, StringComparison.OrdinalIgnoreCase))
-                .ToList();
+            return new List<Libro>();
         }
 
         public List<Libro> BuscarPorTitulo(string titulo)
         {
             if (string.IsNullOrWhiteSpace(titulo)) return new List<Libro>();
-            return libros
-                .Where(l => l.LibroTitulo.Contains(titulo.Trim(), StringComparison.OrdinalIgnoreCase))
+            string criterio = titulo.Trim();
+
+            return _libroRepository.ObtenerTodos()
+                .Where(l => l.LibroTitulo.Contains(criterio, StringComparison.OrdinalIgnoreCase))
                 .ToList();
         }
 
         public List<Libro> BuscarPorAutor(string autor)
         {
             if (string.IsNullOrWhiteSpace(autor)) return new List<Libro>();
-            return libros
-                .Where(l => l.LibroAutor.Contains(autor.Trim(), StringComparison.OrdinalIgnoreCase))
+            string criterio = autor.Trim();
+
+            return _libroRepository.ObtenerTodos()
+                .Where(l => l.LibroAutor.Contains(criterio, StringComparison.OrdinalIgnoreCase))
                 .ToList();
         }
 
         // --- Ordenación ---
         public List<Libro> OrdenarPorTitulo()
         {
-            return libros
+            return _libroRepository.ObtenerTodos()
                 .OrderBy(l => l.LibroTitulo, StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }
 
         public List<Libro> OrdenarPorAnio()
         {
-            return libros
+            return _libroRepository.ObtenerTodos()
                 .OrderBy(l => l.LibroAño)
-                .ThenBy(l => l.LibroTitulo)
+                .ThenBy(l => l.LibroTitulo, StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }
 
         // --- KPIs / Estadísticas ---
         public int ObtenerTotalLibros()
         {
-            return libros.Count;
+            if (_database != null)
+            {
+                using var connection = _database.GetConnection();
+                using var command = connection.CreateCommand();
+                command.CommandText = "SELECT COUNT(*) FROM libros;";
+                object? result = command.ExecuteScalar();
+                return result is long count ? (int)count : 0;
+            }
+
+            return _libroRepository.ObtenerTodos().Count;
         }
 
         public int ObtenerLibrosDisponibles()
         {
-            return libros.Count(l => l.LibroDisponible);
+            return _libroRepository.ObtenerTodos().Count(l => l.LibroDisponible);
         }
 
         public int ObtenerLibrosPrestados()
         {
-            return libros.Count(l => !l.LibroDisponible);
+            return _libroRepository.ObtenerTodos().Count(l => !l.LibroDisponible);
         }
 
         public string ObtenerResumenKpis()

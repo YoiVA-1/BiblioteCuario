@@ -2,13 +2,17 @@
 using System.Collections.Generic;
 using System.Globalization;
 using biblioteca1.models;
+using biblioteca1.Data;
+using biblioteca1.Repositories;
 using biblioteca1.services;
 
 namespace biblioteca1
 {
     class Program
     {
-        private static readonly LibroService libroService = new LibroService();
+        private static readonly Database database = new Database();
+        private static readonly ILibroRepository libroRepository = new LibroRepository(database);
+        private static readonly LibroService libroService = new LibroService(libroRepository, database);
         private static readonly UsuarioService usuarioService = new UsuarioService();
         private static readonly PrestamoService prestamoService = new PrestamoService();
 
@@ -112,7 +116,7 @@ namespace biblioteca1
             switch (Console.ReadLine())
             {
                 case "1":
-                Console.Clear();
+                    Console.Clear();
                     Console.Write("ID préstamo: "); int.TryParse(Console.ReadLine(), out int idP);
                     Console.Write("Nombre usuario: "); var u = usuarioService.BuscarPorNombre(Console.ReadLine() ?? "").Find(x => x.Activo);
                     Console.Write("Título libro: "); var l = libroService.BuscarPorTitulo(Console.ReadLine() ?? "").Find(x => x.LibroDisponible);
@@ -124,17 +128,17 @@ namespace biblioteca1
                     else Console.WriteLine("Usuario no activo o libro no disponible.");
                     break;
                 case "2":
-                Console.Clear();
+                    Console.Clear();
                     foreach (var p in prestamoService.ObtenerTodos()) Console.WriteLine(p.ResumenCorto());
                     break;
                 case "3":
-                Console.Clear();
+                    Console.Clear();
                     Console.Write("ID préstamo: ");
                     if (int.TryParse(Console.ReadLine(), out int idDev))
                         Console.WriteLine(prestamoService.RegistrarDevolucion(idDev) ? "Devuelto." : "No encontrado.");
                     break;
                 case "4":
-                Console.Clear();
+                    Console.Clear();
                     Console.Write("ID préstamo: ");
                     if (int.TryParse(Console.ReadLine(), out int idDel))
                         Console.WriteLine(prestamoService.EliminarPrestamo(idDel) ? "Eliminado." : "No encontrado.");

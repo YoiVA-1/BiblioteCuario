@@ -5,6 +5,7 @@ namespace biblioteca1.models
     {
         private static int ContadorUsuario = 100;
         public int UsuarioId { get; set; } = 0;
+        public string Documento { get; set; } = string.Empty;
         public string UsuarioNombre { get; set; } = string.Empty;
         public string UsuarioApellido { get; set; } = string.Empty;
         public string UsuarioEmail { get; set; } = string.Empty;

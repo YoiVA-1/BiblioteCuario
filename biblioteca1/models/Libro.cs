@@ -5,6 +5,7 @@ namespace biblioteca1.models
     {
         private static int contador = 100;
         public int LibroId { get; set; } = 0;
+        public string Isbn { get; set; } = string.Empty;
         public string LibroTitulo { get; set; } = string.Empty;
         public string LibroAutor { get; set; } = string.Empty;
         public int LibroAño { get; set; } = 0;

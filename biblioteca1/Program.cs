@@ -15,7 +15,8 @@ namespace biblioteca1
         private static readonly LibroService libroService = new LibroService(libroRepository, database);
         private static readonly IUsuarioRepository usuarioRepository = new UsuarioRepository(database);
         private static readonly UsuarioService usuarioService = new UsuarioService(usuarioRepository, database);
-        private static readonly PrestamoService prestamoService = new PrestamoService();
+private static readonly IPrestamoRepository prestamoRepository = new PrestamoRepository(database);
+private static readonly PrestamoService prestamoService = new PrestamoService(prestamoRepository, libroRepository, database);
 
         static void Main(string[] args)
         {

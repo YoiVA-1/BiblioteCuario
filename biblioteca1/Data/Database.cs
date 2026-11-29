@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.Serialization;
 using Microsoft.Data.Sqlite;
 
 namespace biblioteca1.Data
@@ -34,6 +35,11 @@ namespace biblioteca1.Data
             try
             {
                 connection.Open();
+
+                using var pragmaCmd = connection.CreateCommand();
+                pragmaCmd.CommandText = "PRAGMA foreign_keys = ON;";
+                pragmaCmd.ExecuteNonQuery();
+
                 return connection;
             }
             catch

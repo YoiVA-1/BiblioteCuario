@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
+using Microsoft.Data.Sqlite;
 using biblioteca1.models;
 using biblioteca1.Data;
 using biblioteca1.Repositories;
@@ -15,11 +16,12 @@ namespace biblioteca1
         private static readonly LibroService libroService = new LibroService(libroRepository, database);
         private static readonly IUsuarioRepository usuarioRepository = new UsuarioRepository(database);
         private static readonly UsuarioService usuarioService = new UsuarioService(usuarioRepository, database);
-private static readonly IPrestamoRepository prestamoRepository = new PrestamoRepository(database);
-private static readonly PrestamoService prestamoService = new PrestamoService(prestamoRepository, libroRepository, database);
+        private static readonly IPrestamoRepository prestamoRepository = new PrestamoRepository(database);
+        private static readonly PrestamoService prestamoService = new PrestamoService(prestamoRepository, libroRepository, database);
 
         static void Main(string[] args)
         {
+            database.Initialize();
             CargarDatosPrueba();
 
             while (true)
@@ -32,7 +34,7 @@ private static readonly PrestamoService prestamoService = new PrestamoService(pr
                     case "2": MenuUsuarios(); break;
                     case "3": MenuPrestamos(); break;
                     case "4": ReportesKpisYComparacion(); break;
-                    case "5": Console.WriteLine("Pendiente de persistencia."); Console.ReadKey(); break;
+                    case "5": Console.WriteLine("Persistencia automática activa en SQLite (biblioteca.db)."); Console.ReadKey(); break;
                     case "6": Console.Write("¿Salir? (S/N): "); if ((Console.ReadLine() ?? "").Equals("S", StringComparison.OrdinalIgnoreCase)) return; break;
                 }
             }
@@ -45,13 +47,27 @@ private static readonly PrestamoService prestamoService = new PrestamoService(pr
             switch (Console.ReadLine())
             {
                 case "1":
-                    Console.Clear();
-                    Console.Write("Título: "); string t = Console.ReadLine() ?? "";
-                    Console.Write("Autor: "); string a = Console.ReadLine() ?? "";
-                    Console.Write("Año: "); int.TryParse(Console.ReadLine(), out int anio);
-                    Console.Write("Categoría: "); string cat = Console.ReadLine() ?? "";
-                    libroService.AgregarLibro(new Libro(t, a, anio, cat));
-                    Console.WriteLine("Libro agregado.");
+                    try
+                    {
+                        Console.Clear();
+                        Console.Write("ISBN: "); string isbn = Console.ReadLine() ?? "";
+                        Console.Write("Título: "); string t = Console.ReadLine() ?? "";
+                        Console.Write("Autor: "); string a = Console.ReadLine() ?? "";
+                        Console.Write("Año: "); int.TryParse(Console.ReadLine(), out int anio);
+                        Console.Write("Categoría: "); string cat = Console.ReadLine() ?? "";
+
+                        var nuevoLibro = new Libro(t, a, anio, cat) { Isbn = isbn };
+                        long idCreado = libroService.AgregarLibro(nuevoLibro);
+                        Console.WriteLine($"Libro agregado con ID {idCreado}.");
+                    }
+                    catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+                    {
+                        Console.WriteLine("[ERROR] Ya existe un libro con ese ISBN o incumple una restricción en SQLite.");
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"[ERROR] No se pudo registrar el libro: {ex.Message}");
+                    }
                     break;
                 case "2":
                     Console.Clear();
@@ -71,7 +87,16 @@ private static readonly PrestamoService prestamoService = new PrestamoService(pr
                     Console.Clear();
                     Console.Write("ID libro: ");
                     if (int.TryParse(Console.ReadLine(), out int id))
-                        Console.WriteLine(libroService.EliminarLibro(id) ? "Eliminado." : "No encontrado.");
+                    {
+                        try
+                        {
+                            Console.WriteLine(libroService.EliminarLibro(id) ? "Eliminado." : "No encontrado.");
+                        }
+                        catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+                        {
+                            Console.WriteLine("[ERROR] No se puede eliminar el libro porque tiene préstamos asociados.");
+                        }
+                    }
                     break;
             }
             Console.ReadKey();
@@ -84,12 +109,26 @@ private static readonly PrestamoService prestamoService = new PrestamoService(pr
             switch (Console.ReadLine())
             {
                 case "1":
-                    Console.Write("Nombre: "); string n = Console.ReadLine() ?? "";
-                    Console.Write("Apellido: "); string ap = Console.ReadLine() ?? "";
-                    Console.Write("Email: "); string em = Console.ReadLine() ?? "";
-                    Console.Write("Teléfono: "); string tel = Console.ReadLine() ?? "";
-                    usuarioService.AgregarUsuario(new Usuario(n, ap, em, tel));
-                    Console.WriteLine("Usuario agregado.");
+                    try
+                    {
+                        Console.Write("Documento: "); string doc = Console.ReadLine() ?? "";
+                        Console.Write("Nombre: "); string n = Console.ReadLine() ?? "";
+                        Console.Write("Apellido: "); string ap = Console.ReadLine() ?? "";
+                        Console.Write("Email: "); string em = Console.ReadLine() ?? "";
+                        Console.Write("Teléfono: "); string tel = Console.ReadLine() ?? "";
+
+                        var nuevoUsuario = new Usuario(n, ap, em, tel) { Documento = doc };
+                        long idCreado = usuarioService.AgregarUsuario(nuevoUsuario);
+                        Console.WriteLine($"Usuario agregado con ID {idCreado}.");
+                    }
+                    catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+                    {
+                        Console.WriteLine("[ERROR] Ya existe un usuario con ese documento o incumple una restricción en SQLite.");
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"[ERROR] No se pudo registrar el usuario: {ex.Message}");
+                    }
                     break;
                 case "2":
                     foreach (var u in usuarioService.ObtenerTodos()) Console.WriteLine(u.ResumenCorto());
@@ -104,7 +143,17 @@ private static readonly PrestamoService prestamoService = new PrestamoService(pr
                     {
                         bool tienePrestamo = prestamoService.ObtenerTodos().Exists(p => p.UsuarioID?.UsuarioId == id && p.Estado != EstadoPrestamo.Devuelto);
                         if (tienePrestamo) Console.WriteLine("[ERROR] Tiene préstamos activos.");
-                        else Console.WriteLine(usuarioService.EliminarUsuario(id) ? "Eliminado." : "No encontrado.");
+                        else
+                        {
+                            try
+                            {
+                                Console.WriteLine(usuarioService.EliminarUsuario(id) ? "Eliminado." : "No encontrado.");
+                            }
+                            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+                            {
+                                Console.WriteLine("[ERROR] No se puede eliminar el usuario porque tiene préstamos registrados.");
+                            }
+                        }
                     }
                     break;
             }
@@ -118,16 +167,23 @@ private static readonly PrestamoService prestamoService = new PrestamoService(pr
             switch (Console.ReadLine())
             {
                 case "1":
-                    Console.Clear();
-                    Console.Write("ID préstamo: "); int.TryParse(Console.ReadLine(), out int idP);
-                    Console.Write("Nombre usuario: "); var u = usuarioService.BuscarPorNombre(Console.ReadLine() ?? "").Find(x => x.Activo);
-                    Console.Write("Título libro: "); var l = libroService.BuscarPorTitulo(Console.ReadLine() ?? "").Find(x => x.LibroDisponible);
-                    if (u != null && l != null)
+                    try
                     {
-                        prestamoService.AgregarPrestamo(new Prestamo(idP, u, l, DateTime.Now, DateTime.Now.AddDays(7)));
-                        Console.WriteLine("Préstamo registrado.");
+                        Console.Clear();
+                        Console.Write("ID préstamo (opcional/referencia): "); int.TryParse(Console.ReadLine(), out int idP);
+                        Console.Write("Nombre usuario: "); var u = usuarioService.BuscarPorNombre(Console.ReadLine() ?? "").Find(x => x.Activo);
+                        Console.Write("Título libro: "); var l = libroService.BuscarPorTitulo(Console.ReadLine() ?? "").Find(x => x.LibroDisponible);
+                        if (u != null && l != null)
+                        {
+                            long idGenerado = prestamoService.AgregarPrestamo(new Prestamo(idP, u, l, DateTime.Now, DateTime.Now.AddDays(7)));
+                            Console.WriteLine($"Préstamo registrado con ID {idGenerado}.");
+                        }
+                        else Console.WriteLine("Usuario no activo o libro no disponible.");
                     }
-                    else Console.WriteLine("Usuario no activo o libro no disponible.");
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"[ERROR] No se pudo registrar el préstamo: {ex.Message}");
+                    }
                     break;
                 case "2":
                     Console.Clear();
@@ -137,13 +193,31 @@ private static readonly PrestamoService prestamoService = new PrestamoService(pr
                     Console.Clear();
                     Console.Write("ID préstamo: ");
                     if (int.TryParse(Console.ReadLine(), out int idDev))
-                        Console.WriteLine(prestamoService.RegistrarDevolucion(idDev) ? "Devuelto." : "No encontrado.");
+                    {
+                        try
+                        {
+                            Console.WriteLine(prestamoService.RegistrarDevolucion(idDev) ? "Devuelto." : "No encontrado.");
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"[ERROR] Al registrar devolución: {ex.Message}");
+                        }
+                    }
                     break;
                 case "4":
                     Console.Clear();
                     Console.Write("ID préstamo: ");
                     if (int.TryParse(Console.ReadLine(), out int idDel))
-                        Console.WriteLine(prestamoService.EliminarPrestamo(idDel) ? "Eliminado." : "No encontrado.");
+                    {
+                        try
+                        {
+                            Console.WriteLine(prestamoService.EliminarPrestamo(idDel) ? "Eliminado." : "No encontrado.");
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"[ERROR] Al eliminar préstamo: {ex.Message}");
+                        }
+                    }
                     break;
             }
             Console.ReadKey();
@@ -175,13 +249,16 @@ private static readonly PrestamoService prestamoService = new PrestamoService(pr
 
         static void CargarDatosPrueba()
         {
-            var u1 = new Usuario("Juan", "Pérez", "juan@mail.com", "301456345");
-            var u2 = new Usuario("María", "Gómez", "maria@mail.com", "310321545") { Activo = false };
+            if (libroService.ObtenerTotalLibros() > 0 || usuarioService.ObtenerTotalUsuarios() > 0)
+                return;
+
+            var u1 = new Usuario("Juan", "Pérez", "juan@mail.com", "301456345") { Documento = "1001" };
+            var u2 = new Usuario("María", "Gómez", "maria@mail.com", "310321545") { Documento = "1002", Activo = false };
             usuarioService.AgregarUsuario(u1);
             usuarioService.AgregarUsuario(u2);
 
-            var l1 = new Libro("Cien Años de Soledad", "Gabriel García Márquez", 1967, "Novela");
-            var l2 = new Libro("1984", "George Orwell", 1949, "Distopía");
+            var l1 = new Libro("Cien Años de Soledad", "Gabriel García Márquez", 1967, "Novela") { Isbn = "978-0307474728" };
+            var l2 = new Libro("1984", "George Orwell", 1949, "Distopía") { Isbn = "978-0451524935" };
             libroService.AgregarLibro(l1);
             libroService.AgregarLibro(l2);
 

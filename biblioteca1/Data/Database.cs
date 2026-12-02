@@ -10,19 +10,13 @@ namespace biblioteca1.Data
 
         public Database()
         {
-            // Carpeta local segura del usuario en el sistema operativo
-            string appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string carpetaApp = Path.Combine(appData, "SistemaBiblioteca");
-            Directory.CreateDirectory(carpetaApp);
+            string rutaDb = Path.Combine(AppContext.BaseDirectory, "biblioteca.db");
 
-            string rutaDb = Path.Combine(carpetaApp, "biblioteca.db");
-
-            // cadena de conexión de forma segura
             var builder = new SqliteConnectionStringBuilder
             {
                 DataSource = rutaDb,
                 Mode = SqliteOpenMode.ReadWriteCreate,
-                ForeignKeys = true // Muy importante: activa las claves foráneas en SQLite
+                ForeignKeys = true
             };
 
             _connectionString = builder.ConnectionString;
